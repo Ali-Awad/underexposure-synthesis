@@ -6,6 +6,14 @@ A framework for synthetically generating realistic underexposed underwater image
   <img src="comparison_grid_cut.png" alt="Comparison of GGM, DLM, and PDFO outputs" width="800">
 </p>
 
+## Histogram Matching
+
+The core idea: fit a gamma transformation so the luminance distribution of normal images matches that of real underexposed images.
+
+| Before | Gamma Fitting | After |
+| :---: | :---: | :---: |
+| ![Initial](figures/initial_histograms.png) | ![Fitting](figures/gamma_fitting.png) | ![Final](figures/final_histogram_match.png) |
+
 ## Methods
 
 | | GGM | DLM | PDFO |
