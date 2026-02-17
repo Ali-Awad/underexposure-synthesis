@@ -1,0 +1,38 @@
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Data directories (large image datasets)
+input/
+output/
+fitv1/
+fitv2/
+fitv3/
+simulated_underexposed_v3/
+
+# Large generated images
+*.png
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+*:Zone.Identifier
+
+# Jupyter
+.ipynb_checkpoints/
