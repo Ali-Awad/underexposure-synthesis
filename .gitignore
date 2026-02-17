@@ -13,6 +13,8 @@ simulated_underexposed_v3/
 
 # Large generated images
 *.png
+# But keep the comparison grid for the README
+!comparison_grid_cut.png
 
 # Python
 __pycache__/

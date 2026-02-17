@@ -1,150 +1,177 @@
-# Transform Underexposed Images
+# Underexposure Synthesis
 
-This project contains tools for analyzing and transforming underexposed images, including gamma correction fitting, physics-based simulation, and Frechet Inception Distance (FID) computation.
+A progressive framework for synthetically generating realistic underexposed underwater imagery to bridge domain gaps in computer vision model training.
 
-## Features
+## Overview
 
-- **FitV1 (RGB Gamma)**: Basic gamma correction applied to RGB channels. Uses global histogram matching of weighted RGB luminance.
-- **FitV2 (LAB Gamma)**: Improved gamma correction applied to the L-channel in LAB color space to preserve chromaticity. Uses streaming histogram matching.
-- **FitV3 (FID-based)**: Optimize gamma to minimize FID between transformed normal and underexposed images for better perceptual matching.
-- **FitV3 Physics (Physics-Based)**: Simulation of physical camera underexposure (Linearization -> Exposure Reduction -> Shot/Read Noise -> Clipping -> Development). Calibrates exposure factor using Wasserstein distance.
-- **FID Computation**: Calculate Frechet Inception Distance between image sets to measure distribution similarity.
+Developing computer vision models for underwater environments is challenging due to the scarcity of high-quality annotated data, particularly for degraded conditions such as severe underexposure. In this work, we propose a progressive framework for synthetically generating realistic underexposed data to bridge this domain gap. We first introduce a rigorous multi-metric curation strategy to establish a ground-truth reference dataset of real underexposed images. We then propose three degradation modeling approaches of increasing sophistication:
 
-## Documentation
+- **RGB-Based Global Gamma Matching (GGM)** -- Global gamma correction applied to RGB channels, optimized via histogram alignment of weighted luminance.
+- **Decorrelated Luminance Matching (DLM)** -- Gamma correction applied to the L-channel in CIELAB color space, preserving chromaticity while matching luminance distributions.
+- **Perceptual Deep Feature Optimization (PDFO)** -- Optimization of gamma to minimize Frechet Inception Distance (FID) between transformed and real underexposed images using InceptionV3 features, with saturation-preserving chromaticity scaling.
 
-- [Methodology: FitV1 (RGB Gamma Matching)](fitv1_method.md)
-- [Methodology: FitV2 (LAB Gamma Matching)](fitv2_method.md)
+The first two methods are based on histogram alignment in different color spaces, while PDFO leverages a pre-trained deep network to optimize for perceptual similarity. Qualitative and quantitative evaluations demonstrate that PDFO outperforms baseline methods, generating the closest luminance distribution to real-world data.
+
+## Qualitative Comparison
+
+<p align="center">
+  <img src="comparison_grid_cut.png" alt="Comparison of GGM, DLM, and PDFO outputs" width="800">
+</p>
+
+*Comparison of synthesis methods. From left to right: Normal (Input), GGM, DLM, and PDFO. PDFO produces the most perceptually realistic underexposure, with natural color desaturation in low-light regions.*
+
+## Quantitative Results
+
+| Dataset | Mean Luminance | FID Score |
+| :--- | :---: | :---: |
+| **Real Underexposed** | 0.105 | 0.0 |
+| Normal (no transform) | 0.543 | 196.3 |
+| GGM | 0.205 | 180.5 |
+| DLM | 0.152 | 165.1 |
+| **PDFO** | **0.063** | **145.1** |
+
+- **Mean Luminance**: Average pixel intensity (0--1 range).
+- **FID Score**: Frechet Inception Distance measuring perceptual similarity to the real underexposed domain (lower is better).
 
 ## Installation
-
-Install the required dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
+### Requirements
+
+- Python 3.8+
+- PyTorch >= 1.9.0
+- torchvision >= 0.10.0
+- NumPy, SciPy, Pillow, matplotlib, scikit-image, tqdm
+
 ## Usage
 
-### Physics-Based Simulation (Recommended)
+### 1. Data Curation (`extract_underexposed.py`)
 
-**FitV3 Physics (`fitv3_physics.py`)**: Synthesize realistically underexposed images using a physics-based camera pipeline.
-```bash
-python fitv3_physics.py --normal_dir input/normal --dark_dir input/underexp
-```
-Key arguments:
-- `--shot_noise_range`: Range for shot noise scale (default: 50.0 500.0).
-- `--read_noise_range`: Range for read noise sigma (default: 0.001 0.02).
-- `--outdir`: Directory for analysis plots (CDF comparison).
-- `--img_outdir`: Directory for saving generated images.
-
-### Compute FID Score
-
-Compute the Frechet Inception Distance between images in the `normal` and `underexp` folders:
+Curate a reference set of real underexposed images using a multi-metric strategy (mean luminance, percentile, dark pixel ratio):
 
 ```bash
-python compute_fid.py --normal_dir normal --underexp_dir underexp
+python extract_underexposed.py --input_dir <source_images> --output_dir input/underexp
 ```
 
-Optional arguments:
-- `--batch_size`: Batch size for feature extraction (default: 50)
-- `--max_images`: Maximum number of images to process from each folder (default: None, processes all)
-- `--device`: Device to use - 'cuda' or 'cpu' (default: auto-detect)
+### 2. Degradation Synthesis
 
-Example:
+**GGM** (`fitv1.py`) -- RGB-based global gamma matching:
+
 ```bash
-python compute_fid.py --normal_dir normal --underexp_dir underexp --batch_size 32 --max_images 100
+python fitv1.py --normal-dir input/normal --underexposed-dir input/underexp --output-dir output/fitv1
 ```
 
-### Gamma Correction Fitting
+**DLM** (`fitv2.py`) -- Decorrelated luminance matching in CIELAB space:
 
-**FitV1 (fitv1.py)**: Basic RGB-based gamma fitting.
 ```bash
-python fitv1.py --normal-dir normal --underexposed-dir underexp --output-dir output_v1
+python fitv2.py --normal_dir input/normal --dark_dir input/underexp --outdir output/fitv2
 ```
 
-**FitV2 (fitv2.py)**: LAB-based gamma fitting (better color preservation).
-```bash
-python fitv2.py --normal_dir normal --dark_dir underexp --outdir gamma_results
-```
-Note: `--dark_dir` should point to your underexposed images directory (e.g., `underexp`).
+**PDFO** (`fitv3.py`) -- Perceptual deep feature optimization (recommended):
 
-**FitV3 (fitv3.py)**: FID-based optimization (perceptually optimal).
 ```bash
-python fitv3.py --normal_dir normal --underexp_dir underexp --outdir fid_results
+python fitv3.py --normal_dir input/normal --underexp_dir input/underexp --outdir output/fitv3
 ```
 
-Optional arguments for fitv3.py:
-- `--gamma_range`: Range of gamma values to test (default: 0.1 10.0)
-- `--gamma_steps`: Number of gamma values to test (default: 100)
-- `--max_images`: Maximum number of images to use for optimization (default: 100)
-- `--batch_size`: Batch size for feature extraction (default: 32)
-- `--num_workers`: Number of parallel workers for image processing (default: 4)
-- `--use_optimizer`: Use scipy optimizer instead of grid search (more efficient)
+Key arguments for `fitv3.py`:
+- `--gamma_range`: Range of gamma values to search (default: 0.1 10.0)
+- `--gamma_steps`: Number of gamma values to evaluate (default: 100)
+- `--max_images`: Maximum images for optimization (default: 100)
+- `--batch_size`: Batch size for InceptionV3 feature extraction (default: 32)
+- `--use_optimizer`: Use scipy optimizer instead of grid search
 
-### Apply Fitted Gamma to New Images
+### 3. Apply Fitted Gamma to New Images
 
-**apply_gamma.py**: Apply a previously fitted gamma value from fitv3 to new images (uses improved color preservation):
+Once a gamma value has been fitted, apply it to transform new images:
 
 ```bash
-# Load gamma from fitv3 results.txt and apply to images
-python apply_gamma.py --results fid_results_improved/results.txt --input_dir normal --output_dir output
+# From PDFO results
+python apply_gamma.py --results output/fitv3/results.txt --input_dir input/normal --output_dir output/synthesized
 
-# Or use a specific gamma value directly
-python apply_gamma.py --gamma 10.0 --input_dir normal --output_dir output
+# Or specify gamma directly
+python apply_gamma.py --gamma 10.0 --input_dir input/normal --output_dir output/synthesized
 ```
 
-Optional arguments:
-- `--num_workers`: Number of parallel workers (default: 4)
-- `--no_preserve_saturation`: Disable color saturation preservation (default: enabled)
-
-**apply_gamma_v2.py**: Apply a previously fitted gamma value from fitv2 to new images (uses fitv2's transformation method):
+For DLM-style transformation:
 
 ```bash
-# Load gamma from fitv2 results.txt and apply to images
-python apply_gamma_v2.py --results gamma_results/results.txt --input_dir normal --output_dir output
-
-# Or use a specific gamma value directly
-python apply_gamma_v2.py --gamma 2.5 --input_dir normal --output_dir output
+python apply_gamma_v2.py --results output/fitv2/results.txt --input_dir input/normal --output_dir output/synthesized
 ```
 
-Optional arguments:
-- `--num_workers`: Number of parallel workers (default: 4)
+### 4. Compute FID Score
 
-## Visualization Tools
-
-**Generate Comparison Grid (`generate_grid.py`)**: Create a grid figure comparing random images from Normal, GGM, DLM, and PDFO.
+Evaluate the perceptual distance between two image sets:
 
 ```bash
+python compute_fid.py --normal_dir input/normal --underexp_dir input/underexp --batch_size 32
+```
+
+### 5. Visualization
+
+Generate comparison grids:
+
+```bash
+# Output comparison grid (Normal vs GGM vs DLM vs PDFO)
 python generate_grid.py --n_images 5 --output comparison_grid.png
-```
 
-**Generate Input Comparison (`generate_input_grid.py`)**: Create a figure comparing random unpaired images from Normal and Underexposed datasets.
-
-```bash
+# Input comparison grid (Normal vs Underexposed)
 python generate_input_grid.py --n_images 5 --output input_comparison_grid.png
 ```
 
+## Methods
+
+### GGM: RGB-Based Global Gamma Matching
+
+Fits a global gamma parameter by minimizing the L2 distance between the luminance histogram of gamma-transformed normal images and the reference underexposed histogram. Operates directly on weighted RGB luminance. Fast but introduces color shifts.
+
+### DLM: Decorrelated Luminance Matching
+
+Improves upon GGM by operating in the CIELAB color space, applying gamma correction only to the L-channel while preserving the chromaticity channels (a, b). Produces more natural colors but can yield unnatural saturation in deep shadows.
+
+### PDFO: Perceptual Deep Feature Optimization
+
+Optimizes gamma by minimizing the Frechet Inception Distance between the deep feature distributions (InceptionV3) of synthesized and real underexposed images. Includes saturation-preserving chromaticity scaling that mimics the physical loss of color perception in low-light conditions.
+
+| Feature | GGM | DLM | PDFO |
+| :--- | :--- | :--- | :--- |
+| **Optimization Space** | Pixel RGB Histogram | Pixel LAB Histogram | Deep Feature Space (InceptionV3) |
+| **Transformation** | RGB Gamma | L-channel Gamma | L-channel Gamma + Chroma Scaling |
+| **Color Handling** | Channel-independent | Preserves hue | Saturation-preserving |
+| **Strengths** | Simple, fast | Preserves original hues | Perceptually optimized |
+| **Weaknesses** | Color shifts | Oversaturated shadows | Computationally expensive |
+
+## Documentation
+
+- [GGM Methodology](fitv1_method.md)
+- [DLM Methodology](fitv2_method.md)
+- [PDFO Methodology](fitv3_method.md)
+- [Combined Methods Overview](methods_combined.md)
+- [Data Curation Methodology](curation_method.md)
+
 ## Project Structure
 
-- `normal/`: Directory containing normal exposure images
-- `underexp/`: Directory containing underexposed images
-- `compute_fid.py`: Script to compute FID between image sets
-- `fitv1.py`: Basic RGB gamma fitting
-- `fitv2.py`: LAB-based gamma fitting
-- `fitv3.py`: FID-based gamma fitting
-- `fitv3_physics.py`: Physics-based simulation of underexposure
-- `apply_gamma.py`: Utility to apply fitted gamma from fitv3
-- `apply_gamma_v2.py`: Utility to apply fitted gamma from fitv2
-- `requirements.txt`: Python dependencies
-- `fitv1_method.md`: Academic description of FitV1 method
-- `fitv2_method.md`: Academic description of FitV2 method
-- [Data Curation Methodology](curation_method.md): WACV dataset curation details.
-
-## FID Score
-
-The Frechet Inception Distance (FID) measures the similarity between two sets of images by:
-1. Extracting features using a pre-trained Inception v3 model
-2. Computing mean and covariance statistics for each set
-3. Calculating the Frechet distance between the two multivariate Gaussian distributions
-
-Lower FID scores indicate more similar image distributions.
+```
+├── fitv1.py                  # GGM: RGB-based global gamma matching
+├── fitv2.py                  # DLM: Decorrelated luminance matching
+├── fitv2_1.py                # DLM variant
+├── fitv3.py                  # PDFO: Perceptual deep feature optimization
+├── fitv3_physics.py          # Physics-based underexposure simulation
+├── apply_gamma.py            # Apply fitted gamma (PDFO-style)
+├── apply_gamma_v2.py         # Apply fitted gamma (DLM-style)
+├── compute_fid.py            # FID score computation
+├── extract_underexposed.py   # Underexposed image curation
+├── calculate_all_metrics.py  # Comprehensive metric computation
+├── calculate_stats.py        # Dataset statistics
+├── generate_grid.py          # Output comparison grid
+├── generate_input_grid.py    # Input comparison grid
+├── requirements.txt          # Python dependencies
+├── fitv1_method.md           # GGM methodology
+├── fitv2_method.md           # DLM methodology
+├── fitv3_method.md           # PDFO methodology
+├── methods_combined.md       # Combined methods overview
+├── curation_method.md        # Data curation methodology
+└── quantitative_analysis.md  # Quantitative results
+```
